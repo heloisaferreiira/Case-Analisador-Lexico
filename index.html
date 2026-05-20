@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔍 Analisador Léxico Interativo</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --primary: #A78BFA;
+            --primary-dark: #7C3AED;
+            --bg-dark: #0F172A;
+            --bg-darker: #020617;
+            --text-light: #E2E8F0;
+            --text-muted: #94A3B8;
+            --accent-red: #FF6B6B;
+            --accent-cyan: #4ECDC4;
+            --accent-green: #95E1D3;
+            --accent-yellow: #FFE66D;
+            --accent-pink: #FF8B94;
+            --accent-blue: #C7CEEA;
+            --accent-orange: #FFAA5B;
+            --accent-purple: #C084FC;
+        }
+
+        body {
+            font-family: 'JetBrains Mono', 'Courier New', monospace;
+            background: linear-gradient(135deg, #0F172A 0%, #1E1B4B 50%, #0F172A 100%);
+            color: var(--text-light);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; }
+
+        header { text-align: center; margin-bottom: 40px; }
+
+        h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, #A78BFA, #EC4899);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        header p { color: var(--text-muted); font-size: 1.1em; }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+
+        .btn-primary { background: linear-gradient(135deg, #7C3AED, #EC4899); color: white; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(124,58,237,0.3); }
+
+        .btn-secondary {
+            background: rgba(148,163,184,0.1);
+            border: 1px solid rgba(148,163,184,0.3);
+            color: var(--text-light);
+        }
+        .btn-secondary:hover { background: rgba(148,163,184,0.2); }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: rgba(30,27,75,0.5);
+            border: 1px solid rgba(167,139,250,0.2);
+            border-radius: 12px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+        }
+        .card:hover { border-color: rgba(167,139,250,0.5); background: rgba(30,27,75,0.7); }
+        .card h2 { color: var(--primary); margin-bottom: 15px; display: flex; align-items: center; gap: 8px; }
+
+        textarea {
+            width: 100%;
+            height: 350px;
+            padding: 15px;
+            background: rgba(15,23,42,0.8);
+            border: 1px solid rgba(139,92,246,0.3);
+            border-radius: 8px;
+            color: var(--text-light);
+            font-family: inherit;
+            resize: none;
+            transition: all 0.3s ease;
+        }
+        textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 20px rgba(167,139,250,0.2); }
+
+        .stats { display: grid; grid-template-columns: 1fr; gap: 15px; }
+
+        .stat-item {
+            background: rgba(15,23,42,0.5);
+            border-left: 4px solid var(--primary);
+            padding: 15px;
+            border-radius: 8px;
+        }
+        .stat-label { color: var(--text-muted); font-size: 0.9em; margin-bottom: 5px; }
+        .stat-value { font-size: 2em; font-weight: bold; color: var(--primary); }
+
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid rgba(167,139,250,0.1);
+            flex-wrap: wrap;
+        }
+
+        .tab-btn {
+            padding: 10px 20px;
+            background: none;
+            border: none;
+            border-bottom: 3px solid transparent;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.3s ease;
+        }
+        .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+        .tab-content { display: none; animation: fadeIn 0.3s ease; }
+        .tab-content.active { display: block; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .token-list { max-height: 400px; overflow-y: auto; padding-right: 8px; }
+
+        .token-item {
+            background: rgba(15,23,42,0.5);
+            border-left: 3px solid var(--primary);
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+
+        /* Cor de borda por tipo de token */
+        .token-item[data-tipo="PALAVRA_CHAVE"]  { border-left-color: var(--accent-red); }
+        .token-item[data-tipo="IDENTIFICADOR"]  { border-left-color: var(--accent-cyan); }
+        .token-item[data-tipo="NUMERO"]         { border-left-color: var(--accent-green); }
+        .token-item[data-tipo="OPERADOR"]       { border-left-color: var(--accent-yellow); }
+        .token-item[data-tipo="DELIMITADOR"]    { border-left-color: #A8E6CF; }
+        .token-item[data-tipo="STRING"]         { border-left-color: var(--accent-pink); }
+        .token-item[data-tipo="ATRIBUICAO"]     { border-left-color: var(--accent-blue); }
+        .token-item[data-tipo="COMENTARIO"]     { border-left-color: var(--accent-orange); }
+
+        .token-type { font-weight: bold; display: inline-block; width: 160px; }
+        .token-value { color: var(--accent-yellow); }
+        .token-location { color: var(--text-muted); float: right; }
+
+        /* Cor de texto por tipo no badge */
+        .tipo-PALAVRA_CHAVE  { color: var(--accent-red); }
+        .tipo-IDENTIFICADOR  { color: var(--accent-cyan); }
+        .tipo-NUMERO         { color: var(--accent-green); }
+        .tipo-OPERADOR       { color: var(--accent-yellow); }
+        .tipo-DELIMITADOR    { color: #A8E6CF; }
+        .tipo-STRING         { color: var(--accent-pink); }
+        .tipo-ATRIBUICAO     { color: var(--accent-blue); }
+        .tipo-COMENTARIO     { color: var(--accent-orange); }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.95em; }
+        th {
+            background: rgba(124,58,237,0.2);
+            padding: 10px;
+            text-align: left;
+            color: var(--primary);
+            border-bottom: 2px solid rgba(167,139,250,0.3);
+        }
+        td { padding: 10px; border-bottom: 1px solid rgba(167,139,250,0.1); }
+        tr:hover { background: rgba(124,58,237,0.1); }
+
+        .legend {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 30px;
+        }
+        .legend-item { display: flex; align-items: center; gap: 10px; }
+        .legend-dot { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; }
+
+        .info-box {
+            background: rgba(167,139,250,0.1);
+            border-left: 4px solid var(--primary);
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+        .info-box h3 { color: var(--primary); margin-bottom: 10px; }
+        .info-box p { color: var(--text-light); line-height: 1.6; }
+
+        @media (max-width: 1024px) {
+            .grid { grid-template-columns: 1fr; }
+            h1 { font-size: 2em; }
+        }
+
+        .token-list::-webkit-scrollbar { width: 8px; }
+        .token-list::-webkit-scrollbar-track { background: rgba(124,58,237,0.1); border-radius: 10px; }
+        .token-list::-webkit-scrollbar-thumb { background: var(--primary); border-radius: 10px; }
+        .token-list::-webkit-scrollbar-thumb:hover { background: var(--primary-dark); }
+
+        .empty-state { text-align: center; padding: 40px 20px; color: var(--text-muted); }
+
+        .comentario-item {
+            background: rgba(255,170,91,0.08);
+            border-left: 3px solid var(--accent-orange);
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+        .comentario-label { color: var(--accent-orange); font-weight: bold; }
+        .comentario-text { color: var(--text-muted); font-style: italic; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>🔍 Analisador Léxico Interativo</h1>
+        <p>Análise completa de código-fonte com tokens, símbolos, comentários e eliminação de espaços</p>
+    </header>
+
+    <div class="controls">
+        <button class="btn-primary" onclick="analisar()">▶ Analisar</button>
+        <button class="btn-secondary" onclick="resetar()">↻ Resetar</button>
+        <button class="btn-secondary" onclick="baixarRelatorio()">⬇ Baixar Relatório</button>
+    </div>
+
+    <div class="grid">
+        <!-- Código Fonte -->
+        <div class="card">
+            <h2>📝 Código Fonte</h2>
+            <textarea id="codigoFonte" spellcheck="false">int contador = 0;
+double media = 0.0;
+string nome = "Maria";
+
+/* Calcula a media de 3 notas */
+funcao calcularMedia(double a, double b, double c) {
+    double soma = a + b + c;
+    return soma / 3;
+}
+
+if (contador == 0) {
+    media = calcularMedia(7.5, 8.0, 9.5);
+    contador = contador + 1;
+}
+
+// Exibe o resultado final
+while (contador > 0) {
+    print(nome);
+    print(media);
+    contador = contador - 1;
+}</textarea>
+        </div>
+
+        <!-- Estatísticas -->
+        <div class="card">
+            <h2>📊 Estatísticas</h2>
+            <div class="stats">
+                <div class="stat-item">
+                    <div class="stat-label">LINHAS</div>
+                    <div class="stat-value" id="totalLinhas">0</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">TOKENS</div>
+                    <div class="stat-value" id="totalTokens">0</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">SÍMBOLOS ÚNICOS</div>
+                    <div class="stat-value" id="totalSimbolos">0</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">COMENTÁRIOS REMOVIDOS</div>
+                    <div class="stat-value" id="totalComentarios">0</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Resultados -->
+    <div class="card">
+        <h2>📋 Resultados da Análise</h2>
+
+        <div class="tabs">
+            <button class="tab-btn active" onclick="mostrarAba('tokens', this)">🔤 Tokens</button>
+            <button class="tab-btn" onclick="mostrarAba('simbolos', this)">📋 Tabela de Símbolos</button>
+            <button class="tab-btn" onclick="mostrarAba('comentarios', this)">💬 Comentários</button>
+            <button class="tab-btn" onclick="mostrarAba('limpo', this)">✨ Código Limpo</button>
+        </div>
+
+        <div id="tokens" class="tab-content active">
+            <div id="tokensList" class="token-list">
+                <div class="empty-state"><p>Clique em "Analisar" para ver os tokens</p></div>
+            </div>
+        </div>
+
+        <div id="simbolos" class="tab-content">
+            <div id="simbolosList">
+                <div class="empty-state"><p>Clique em "Analisar" para ver a tabela de símbolos</p></div>
+            </div>
+        </div>
+
+        <div id="comentarios" class="tab-content">
+            <div id="comentariosList" class="token-list">
+                <div class="empty-state"><p>Clique em "Analisar" para ver os comentários removidos</p></div>
+            </div>
+        </div>
+
+        <div id="limpo" class="tab-content">
+            <div id="limpoList" class="token-list">
+                <div class="empty-state"><p>Clique em "Analisar" para ver o código limpo</p></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Legenda -->
+    <div class="card" style="margin-top: 30px;">
+        <h2>📚 Legenda de Tokens</h2>
+        <div class="legend">
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-red)"></div><span>PALAVRA_CHAVE</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-cyan)"></div><span>IDENTIFICADOR</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-green)"></div><span>NUMERO</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-yellow)"></div><span>OPERADOR</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:#A8E6CF"></div><span>DELIMITADOR</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-pink)"></div><span>STRING</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-blue)"></div><span>ATRIBUICAO</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--accent-orange)"></div><span>COMENTARIO (removido)</span></div>
+        </div>
+    </div>
+
+    <div class="info-box">
+        <h3>ℹ️ Como Funciona</h3>
+        <p>
+            Este analisador léxico implementa a primeira fase de compilação, transformando código-fonte
+            em uma sequência de tokens significativos. Ele reconhece palavras-chave, identificadores,
+            números, strings, operadores e delimitadores, enquanto remove e registra comentários
+            de linha (<code>//</code>) e de bloco (<code>/* */</code>), além de espaços em branco desnecessários.
+        </p>
+    </div>
+</div>
+
+<script>
+    const palavrasChave = new Set([
+        'int', 'double', 'string', 'float', 'bool',
+        'if', 'else', 'while', 'for', 'do',
+        'switch', 'case', 'break', 'continue',
+        'return', 'void', 'class', 'public', 'private',
+        'static', 'final', 'new', 'true', 'false',
+        'null', 'try', 'catch', 'throw', 'throws',
+        'print', 'println', 'funcao', 'main'
+    ]);
+
+    // CORREÇÃO: ATRIBUICAO vem ANTES de OPERADOR para capturar '=' corretamente.
+    // Operadores compostos (==, !=, <=, >=, &&, ||) vêm antes do operador simples.
+    const padroes = [
+        { regex: /"(?:\\.|[^"\\])*"/, tipo: 'STRING' },
+        { regex: /'(?:\\.|[^'\\])*'/, tipo: 'STRING' },
+        { regex: /\d+\.\d+/, tipo: 'NUMERO' },
+        { regex: /\d+/, tipo: 'NUMERO' },
+        { regex: /==|!=|<=|>=|&&|\|\|/, tipo: 'OPERADOR' },
+        { regex: /=/, tipo: 'ATRIBUICAO' },
+        { regex: /[+\-*/%<>!&|^]/, tipo: 'OPERADOR' },
+        { regex: /[(){}\[\];,.]/, tipo: 'DELIMITADOR' },
+    ];
+
+    let ultimaAnalise = null;
+
+    // CORREÇÃO: remover comentários de bloco considerando múltiplas linhas de uma vez
+    function removerComentariosBloco(texto, comentariosCapturados, numLinhaBase) {
+        let resultado = [];
+        let i = 0;
+        let emComentario = false;
+        let inicioComentario = -1;
+        let textoComentario = '';
+
+        while (i < texto.length) {
+            if (!emComentario) {
+                if (i < texto.length - 1 && texto.substring(i, i + 2) === '/*') {
+                    emComentario = true;
+                    inicioComentario = i;
+                    textoComentario = '/*';
+                    i += 2;
+                } else {
+                    resultado.push(texto[i]);
+                    i++;
+                }
+            } else {
+                if (i < texto.length - 1 && texto.substring(i, i + 2) === '*/') {
+                    textoComentario += '*/';
+                    emComentario = false;
+                    // Calcula linha aproximada do comentário de bloco
+                    const linhaAte = texto.substring(0, inicioComentario).split('\n').length - 1;
+                    comentariosCapturados.push({
+                        tipo: 'BLOCO',
+                        texto: textoComentario,
+                        linha: numLinhaBase + linhaAte + 1
+                    });
+                    textoComentario = '';
+                    i += 2;
+                } else {
+                    textoComentario += texto[i];
+                    i++;
+                }
+            }
+        }
+
+        return resultado.join('');
+    }
+
+    function analisar() {
+        const codigo = document.getElementById('codigoFonte').value;
+
+        // CORREÇÃO: processar comentários de bloco no texto completo (multi-linha)
+        let comentariosCapturados = [];
+        const codigoSemBloco = removerComentariosBloco(codigo, comentariosCapturados, 0);
+
+        const linhas = codigoSemBloco.split('\n');
+        const linhasOriginais = codigo.split('\n');
+        let tokens = [];
+        let tabela = {};
+
+        linhas.forEach((linha, numLinha) => {
+            let processada = linha;
+
+            // Remover comentários de linha //
+            const indexComentario = linha.indexOf('//');
+            if (indexComentario !== -1) {
+                const textoComentario = linha.substring(indexComentario);
+                comentariosCapturados.push({
+                    tipo: 'LINHA',
+                    texto: textoComentario.trim(),
+                    linha: numLinha + 1
+                });
+                processada = linha.substring(0, indexComentario);
+            }
+
+            let posicao = 0;
+            while (posicao < processada.length) {
+                // Pular espaços em branco
+                if (/\s/.test(processada[posicao])) {
+                    posicao++;
+                    continue;
+                }
+
+                let encontrado = false;
+                const resto = processada.substring(posicao);
+
+                // Tentar padrões
+                for (const padrao of padroes) {
+                    const match = resto.match('^' + padrao.regex.source);
+                    if (match) {
+                        const valor = match[0];
+                        tokens.push({
+                            tipo: padrao.tipo,
+                            valor: valor,
+                            linha: numLinha + 1,
+                            coluna: posicao + 1
+                        });
+                        posicao += valor.length;
+                        encontrado = true;
+                        break;
+                    }
+                }
+
+                // Identificador ou palavra-chave
+                if (!encontrado) {
+                    const matchId = resto.match('^[a-zA-Z_][a-zA-Z0-9_]*');
+                    if (matchId) {
+                        const valor = matchId[0];
+                        const tipo = palavrasChave.has(valor) ? 'PALAVRA_CHAVE' : 'IDENTIFICADOR';
+                        tokens.push({ tipo, valor, linha: numLinha + 1, coluna: posicao + 1 });
+
+                        if (!tabela[valor]) {
+                            tabela[valor] = { nome: valor, tipo: tipo === 'PALAVRA_CHAVE' ? 'Palavra-chave' : 'Identificador', linhas: [numLinha + 1] };
+                        } else if (!tabela[valor].linhas.includes(numLinha + 1)) {
+                            tabela[valor].linhas.push(numLinha + 1);
+                        }
+
+                        posicao += valor.length;
+                        encontrado = true;
+                    }
+                }
+
+                if (!encontrado) posicao++;
+            }
+        });
+
+        // Ordenar comentários por linha
+        comentariosCapturados.sort((a, b) => a.linha - b.linha);
+
+        ultimaAnalise = { codigo, tokens, tabela, linhas: linhasOriginais, comentarios: comentariosCapturados, codigoSemBloco };
+        exibirResultados(tokens, tabela, comentariosCapturados, linhasOriginais);
+    }
+
+    function exibirResultados(tokens, tabela, comentarios, linhasOriginais) {
+        document.getElementById('totalLinhas').textContent = linhasOriginais.length;
+        document.getElementById('totalTokens').textContent = tokens.length;
+        document.getElementById('totalSimbolos').textContent = Object.keys(tabela).length;
+        document.getElementById('totalComentarios').textContent = comentarios.length;
+
+        // Tokens com cor por tipo
+        let htmlTokens = '';
+        tokens.forEach((token) => {
+            htmlTokens += `
+                <div class="token-item" data-tipo="${token.tipo}">
+                    <span class="token-type tipo-${token.tipo}">${token.tipo}</span>
+                    <span class="token-value">"${escHtml(token.valor)}"</span>
+                    <span class="token-location">L${token.linha}:C${token.coluna}</span>
+                    <div style="clear:both"></div>
+                </div>`;
+        });
+        document.getElementById('tokensList').innerHTML = htmlTokens || '<div class="empty-state"><p>Nenhum token encontrado</p></div>';
+
+        // Tabela de símbolos
+        let htmlSimbolos = `<table><thead><tr><th>Nome</th><th>Tipo</th><th>Aparece nas Linhas</th></tr></thead><tbody>`;
+        Object.values(tabela).sort((a, b) => a.nome.localeCompare(b.nome)).forEach(s => {
+            const cor = s.tipo === 'Palavra-chave' ? 'var(--accent-red)' : 'var(--accent-cyan)';
+            htmlSimbolos += `<tr>
+                <td><strong>${escHtml(s.nome)}</strong></td>
+                <td><span style="color:${cor}">${s.tipo}</span></td>
+                <td>${s.linhas.join(', ')}</td>
+            </tr>`;
+        });
+        htmlSimbolos += '</tbody></table>';
+        document.getElementById('simbolosList').innerHTML = htmlSimbolos;
+
+        // Comentários removidos
+        let htmlComentarios = '';
+        if (comentarios.length === 0) {
+            htmlComentarios = '<div class="empty-state"><p>Nenhum comentário encontrado no código</p></div>';
+        } else {
+            comentarios.forEach(c => {
+                htmlComentarios += `
+                    <div class="comentario-item">
+                        <span class="comentario-label">[${c.tipo}] Linha ${c.linha}: </span>
+                        <span class="comentario-text">${escHtml(c.texto)}</span>
+                    </div>`;
+            });
+        }
+        document.getElementById('comentariosList').innerHTML = htmlComentarios;
+
+        // Código limpo (sem comentários, sem linhas vazias)
+        let htmlLimpo = '';
+        const linhasLimpas = ultimaAnalise.codigoSemBloco.split('\n');
+        linhasLimpas.forEach((linha, idx) => {
+            // Remover comentário de linha //
+            let limpa = linha;
+            const ic = linha.indexOf('//');
+            if (ic !== -1) limpa = linha.substring(0, ic);
+            limpa = limpa.trim();
+
+            if (limpa) {
+                htmlLimpo += `
+                    <div class="token-item" style="margin-bottom:10px;">
+                        <strong style="color:var(--accent-green)">L${idx + 1}:</strong>
+                        <code style="color:var(--accent-cyan)"> ${escHtml(limpa)}</code>
+                    </div>`;
+            }
+        });
+        document.getElementById('limpoList').innerHTML = htmlLimpo || '<div class="empty-state"><p>Nenhuma linha de código após limpeza</p></div>';
+    }
+
+    function escHtml(str) {
+        return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function mostrarAba(aba, btn) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(aba).classList.add('active');
+        btn.classList.add('active');
+    }
+
+    function resetar() {
+        document.getElementById('codigoFonte').value = `int contador = 0;
+double media = 0.0;
+string nome = "Maria";
+
+/* Calcula a media de 3 notas */
+funcao calcularMedia(double a, double b, double c) {
+    double soma = a + b + c;
+    return soma / 3;
+}
+
+if (contador == 0) {
+    media = calcularMedia(7.5, 8.0, 9.5);
+    contador = contador + 1;
+}
+
+// Exibe o resultado final
+while (contador > 0) {
+    print(nome);
+    print(media);
+    contador = contador - 1;
+}`;
+        analisar();
+    }
+
+    function baixarRelatorio() {
+        if (!ultimaAnalise) { alert('Realize uma análise primeiro!'); return; }
+
+        let r = '=== RELATÓRIO DE ANÁLISE LÉXICA ===\n\n';
+        r += 'CÓDIGO-FONTE:\n' + ultimaAnalise.codigo + '\n\n';
+        r += 'ESTATÍSTICAS:\n';
+        r += `- Total de linhas: ${ultimaAnalise.linhas.length}\n`;
+        r += `- Total de tokens: ${ultimaAnalise.tokens.length}\n`;
+        r += `- Símbolos únicos: ${Object.keys(ultimaAnalise.tabela).length}\n`;
+        r += `- Comentários removidos: ${ultimaAnalise.comentarios.length}\n\n`;
+
+        r += 'TOKENS ENCONTRADOS:\n';
+        ultimaAnalise.tokens.forEach((t, i) => {
+            r += `${i+1}. [${t.tipo}] "${t.valor}" (Linha ${t.linha}, Col ${t.coluna})\n`;
+        });
+
+        r += '\nTABELA DE SÍMBOLOS:\n';
+        Object.values(ultimaAnalise.tabela).sort((a,b) => a.nome.localeCompare(b.nome)).forEach(s => {
+            r += `- ${s.nome}: ${s.tipo} (Linhas: ${s.linhas.join(', ')})\n`;
+        });
+
+        r += '\nCOMENTÁRIOS REMOVIDOS:\n';
+        ultimaAnalise.comentarios.forEach(c => {
+            r += `- [${c.tipo}] Linha ${c.linha}: ${c.texto}\n`;
+        });
+
+        r += '\nCÓDIGO LIMPO (sem comentários/espaços):\n';
+        ultimaAnalise.codigoSemBloco.split('\n').forEach((linha, i) => {
+            let limpa = linha;
+            const ic = linha.indexOf('//');
+            if (ic !== -1) limpa = linha.substring(0, ic);
+            limpa = limpa.trim();
+            if (limpa) r += `L${i+1}: ${limpa}\n`;
+        });
+
+        const blob = new Blob([r], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'analise_lexica.txt';
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    window.onload = () => analisar();
+</script>
+</body>
+</html>
